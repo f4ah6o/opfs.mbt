@@ -21,11 +21,9 @@ jobs:
           cache: npm
       - name: Set up MoonBit
         run: |
-          export MOONBIT_INSTALL_VERSION
-          MOONBIT_INSTALL_VERSION="$(awk '$1 == "moonbit" { print $2 }' .tool-versions)"
-          test -n "$MOONBIT_INSTALL_VERSION"
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install-moonbit.sh"
-          bash "$RUNNER_TEMP/install-moonbit.sh"
+          # The compiler archive ID installs moon 0.1.20261126 from .tool-versions.
+          bash "$RUNNER_TEMP/install-moonbit.sh" '1.0.0-rc1+3c0520448'
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
       - name: Check and test MoonBit
         run: |
