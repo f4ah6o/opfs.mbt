@@ -1,5 +1,6 @@
 # `f4ah6o/opfs` v0.1.0 実装計画
 
+この文書は初版の実装計画です。現在の公開 API は [README](../README.mbt.md) と [設計書](DESIGN.md) を参照してください。
 ## 方針
 
 `f4ah6o/opfs` を MoonBit の JS 専用パッケージとして実装する。ブラウザ標準に沿ったハンドル API、ディレクトリを起点とするパス API、Dedicated Worker 向け同期 I/O を提供する。最初に `spec/PLAN.md` を更新し、ライブラリ、実ブラウザ検証、ページストレージ、ベンチマーク、静的デモまで進める。ライブラリの依存は MoonBit 標準ライブラリに限る。

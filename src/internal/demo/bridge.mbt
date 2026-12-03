@@ -5,8 +5,8 @@ let demo_directory = "moonbit-opfs-demo"
 let benchmark_directory = "moonbit-opfs-benchmark"
 
 ///|
-async fn demo_root() -> @opfs.DirectoryHandle raise @opfs.OpfsError {
-  @opfs.get_root().get_directory(demo_directory, create=true)
+async fn demo_root() -> @opfs.FileSystemDirectoryHandle raise @opfs.OpfsError {
+  @opfs.get_directory().get_directory_handle(demo_directory, create=true)
 }
 
 ///|
@@ -27,15 +27,16 @@ fn parse_offset(offset : String) -> Int64 raise @opfs.OpfsError {
 
 ///|
 async fn tree(
-  directory : @opfs.DirectoryHandle,
+  directory : @opfs.FileSystemDirectoryHandle,
   prefix : String,
 ) -> Array[Json] raise @opfs.OpfsError {
   let rows : Array[Json] = []
-  for entry in directory.list_entries() {
-    let path = prefix + entry.name()
-    match entry {
-      File(_) => rows.push({ "path": Json::string(path), "kind": "file" })
-      Directory(child) => {
+  let entries = directory.entries()
+  while entries.next() is Some((name, entry)) {
+    let path = prefix + name
+    match entry.as_directory() {
+      None => rows.push({ "path": Json::string(path), "kind": "file" })
+      Some(child) => {
         rows.push({ "path": Json::string(path), "kind": "directory" })
         rows.append(tree(child, path + "/"))
       }
@@ -55,7 +56,7 @@ fn size_json(size : Int64?) -> Json {
 ///|
 async fn storage_status() -> Json {
   let availability = try {
-    let _ = @opfs.get_root()
+    let _ = @opfs.get_directory()
     "Available"
   } catch {
     OpfsError(kind=NotSupported, ..) => "Unavailable"
@@ -128,7 +129,9 @@ pub fn write_at(
     }
     demo_root()
     .open_file(path, create=true)
-    .write_at(offset, data, keep_existing_data=true)
+    .with_writable(keep_existing_data=true, stream => {
+      stream.write(positioned_chunk(offset, data))
+    })
   })
 }
 
@@ -166,7 +169,7 @@ pub fn upload_file(path : String, upload : Upload) -> @js_async.Promise[Unit] {
         let bytes = upload_chunk(upload, start, end).wait() catch {
           error => raise invalid("Could not read upload: \{error}")
         }
-        stream.write(bytes)
+        stream.write(bytes_chunk(bytes))
         continue end
       }
     })
@@ -184,11 +187,14 @@ async fn probe_worker() -> Bool raise @opfs.OpfsError {
   if !@opfs.has_sync_access_api() {
     return false
   }
-  let root = @opfs.get_root().get_directory(benchmark_directory, create=true)
+  let root = @opfs.get_directory().get_directory_handle(
+    benchmark_directory,
+    create=true,
+  )
   let name = "capability-" + random_id()
-  let file = root.get_file(name, create=true)
+  let file = root.get_file_handle(name, create=true)
   let result = Ok(file.with_sync_access(_ => ())) catch { err => Err(err) }
-  root.remove_file(name)
+  root.remove_entry(name)
   match result {
     Ok(_) => true
     Err(@opfs.OpfsError(kind=NotSupported, ..)) => false

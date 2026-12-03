@@ -8,7 +8,7 @@ import {
 // Values
 pub async fn estimate_storage() -> StorageEstimate raise OpfsError
 
-pub async fn get_root() -> DirectoryHandle raise OpfsError
+pub async fn get_directory() -> FileSystemDirectoryHandle raise OpfsError
 
 pub fn has_opfs_api() -> Bool
 
@@ -26,32 +26,36 @@ pub(all) suberror OpfsError {
 pub impl Show for OpfsError
 
 // Types and methods
-type DirectoryHandle
-pub async fn DirectoryHandle::exists(Self, String) -> Bool raise OpfsError
-pub async fn DirectoryHandle::get_directory(Self, String, create? : Bool) -> Self raise OpfsError
-pub async fn DirectoryHandle::get_file(Self, String, create? : Bool) -> FileHandle raise OpfsError
-pub async fn DirectoryHandle::is_same_entry(Self, Entry) -> Bool raise OpfsError
-pub async fn DirectoryHandle::list_entries(Self) -> Array[Entry] raise OpfsError
-pub async fn DirectoryHandle::mkdir(Self, String) -> Self raise OpfsError
-pub async fn DirectoryHandle::mkdir_all(Self, String) -> Self raise OpfsError
-pub fn DirectoryHandle::name(Self) -> String
-pub async fn DirectoryHandle::open_file(Self, String, create? : Bool) -> FileHandle raise OpfsError
-pub async fn DirectoryHandle::read_dir(Self, String) -> Array[Entry] raise OpfsError
-pub async fn DirectoryHandle::read_file(Self, String) -> Bytes raise OpfsError
-pub async fn DirectoryHandle::remove_all(Self, String) -> Unit raise OpfsError
-pub async fn DirectoryHandle::remove_dir(Self, String) -> Unit raise OpfsError
-pub async fn DirectoryHandle::remove_entry(Self, String, recursive? : Bool) -> Unit raise OpfsError
-pub async fn DirectoryHandle::remove_file(Self, String) -> Unit raise OpfsError
-pub async fn DirectoryHandle::resolve(Self, Entry) -> Array[String]? raise OpfsError
-pub async fn DirectoryHandle::stat(Self, String) -> Stat raise OpfsError
-pub async fn DirectoryHandle::write_file(Self, String, Bytes) -> Unit raise OpfsError
+#external
+pub type ArrayBuffer
+pub fn ArrayBuffer::as_buffer_source(Self) -> BufferSource
+pub fn ArrayBuffer::as_uint8_array(Self) -> FixedArray[Byte]
 
-pub(all) enum Entry {
-  File(FileHandle)
-  Directory(DirectoryHandle)
-}
-pub async fn Entry::is_same_entry(Self, Self) -> Bool raise OpfsError
-pub fn Entry::name(Self) -> String
+#external
+pub type Blob
+pub async fn Blob::array_buffer(Self) -> ArrayBuffer raise OpfsError
+pub fn Blob::mime_type(Self) -> String
+pub fn Blob::size(Self) -> Int64 raise OpfsError
+pub fn Blob::slice(Self, start? : Int64, end? : Int64, content_type? : String) -> Self raise OpfsError
+pub fn Blob::stream(Self) -> ReadableStream
+pub async fn Blob::text(Self) -> String raise OpfsError
+
+#external
+pub type BufferSource
+pub fn BufferSource::from_bytes(Bytes) -> Self
+pub fn BufferSource::from_uint8_array(FixedArray[Byte]) -> Self
+
+#external
+pub type DirectoryEntries
+pub async fn DirectoryEntries::next(Self) -> (String, FileSystemHandle)? raise OpfsError
+
+#external
+pub type DirectoryKeys
+pub async fn DirectoryKeys::next(Self) -> String? raise OpfsError
+
+#external
+pub type DirectoryValues
+pub async fn DirectoryValues::next(Self) -> FileSystemHandle? raise OpfsError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ErrorKind {
@@ -65,48 +69,89 @@ pub(all) enum ErrorKind {
   QuotaExceeded
   LockConflict
   Aborted
-  Closed
-  TooLarge
   Unknown
 }
 
-type FileHandle
-pub async fn FileHandle::create_writable(Self, keep_existing_data? : Bool) -> WritableFileStream raise OpfsError
-pub async fn FileHandle::info(Self) -> FileInfo raise OpfsError
-pub async fn FileHandle::is_same_entry(Self, Entry) -> Bool raise OpfsError
-pub fn FileHandle::name(Self) -> String
-pub async fn FileHandle::open_sync_access(Self, mode? : SyncAccessMode) -> SyncAccessHandle raise OpfsError
-pub async fn FileHandle::read(Self) -> Bytes raise OpfsError
-pub async fn FileHandle::read_range(Self, Int64, Int64) -> Bytes raise OpfsError
-pub async fn FileHandle::truncate(Self, Int64) -> Unit raise OpfsError
-pub async fn[T] FileHandle::with_sync_access(Self, async (SyncAccessHandle) -> T raise OpfsError, mode? : SyncAccessMode) -> T raise OpfsError
-pub async fn[T] FileHandle::with_writable(Self, async (WritableFileStream) -> T raise OpfsError, keep_existing_data? : Bool) -> T raise OpfsError
-pub async fn FileHandle::write(Self, Bytes) -> Unit raise OpfsError
-pub async fn FileHandle::write_at(Self, Int64, Bytes, keep_existing_data~ : Bool) -> Unit raise OpfsError
+#external
+pub type File
+pub async fn File::array_buffer(Self) -> ArrayBuffer raise OpfsError
+pub fn File::as_blob(Self) -> Blob
+pub fn File::last_modified(Self) -> Int64 raise OpfsError
+pub fn File::mime_type(Self) -> String
+pub fn File::name(Self) -> String
+pub fn File::size(Self) -> Int64 raise OpfsError
+pub fn File::slice(Self, start? : Int64, end? : Int64, content_type? : String) -> Blob raise OpfsError
+pub fn File::stream(Self) -> ReadableStream
+pub async fn File::text(Self) -> String raise OpfsError
 
-pub(all) struct FileInfo {
-  size : Int64
-  last_modified_ms : Int64
-}
+#external
+pub type FileSystemDirectoryHandle
+pub fn FileSystemDirectoryHandle::as_handle(Self) -> FileSystemHandle
+pub async fn FileSystemDirectoryHandle::clear(Self) -> Unit raise OpfsError
+pub fn FileSystemDirectoryHandle::entries(Self) -> DirectoryEntries raise OpfsError
+pub async fn FileSystemDirectoryHandle::get_directory_handle(Self, String, create? : Bool) -> Self raise OpfsError
+pub async fn FileSystemDirectoryHandle::get_file_handle(Self, String, create? : Bool) -> FileSystemFileHandle raise OpfsError
+pub fn FileSystemDirectoryHandle::keys(Self) -> DirectoryKeys raise OpfsError
+pub async fn FileSystemDirectoryHandle::remove_entry(Self, String, recursive? : Bool) -> Unit raise OpfsError
+pub async fn FileSystemDirectoryHandle::resolve(Self, FileSystemHandle) -> Array[String]? raise OpfsError
+pub fn FileSystemDirectoryHandle::values(Self) -> DirectoryValues raise OpfsError
 
-pub(all) enum Stat {
-  File(FileInfo)
+#external
+pub type FileSystemFileHandle
+pub fn FileSystemFileHandle::as_handle(Self) -> FileSystemHandle
+pub async fn FileSystemFileHandle::create_sync_access_handle(Self) -> FileSystemSyncAccessHandle raise OpfsError
+pub async fn FileSystemFileHandle::create_sync_access_handle_with_mode(Self, SyncAccessMode) -> FileSystemSyncAccessHandle raise OpfsError
+pub async fn FileSystemFileHandle::create_writable(Self, keep_existing_data? : Bool) -> FileSystemWritableFileStream raise OpfsError
+pub async fn FileSystemFileHandle::get_file(Self) -> File raise OpfsError
+
+#external
+pub type FileSystemHandle
+pub fn FileSystemHandle::as_directory(Self) -> FileSystemDirectoryHandle?
+pub fn FileSystemHandle::as_file(Self) -> FileSystemFileHandle?
+pub async fn FileSystemHandle::is_same_entry(Self, Self) -> Bool raise OpfsError
+pub fn FileSystemHandle::kind(Self) -> FileSystemHandleKind
+pub fn FileSystemHandle::name(Self) -> String
+pub async fn FileSystemHandle::remove(Self, recursive? : Bool) -> Unit raise OpfsError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileSystemHandleKind {
+  File
   Directory
 }
+
+#external
+pub type FileSystemSyncAccessHandle
+pub fn FileSystemSyncAccessHandle::close(Self) -> Unit raise OpfsError
+pub fn FileSystemSyncAccessHandle::flush(Self) -> Unit raise OpfsError
+pub fn FileSystemSyncAccessHandle::get_size(Self) -> Int64 raise OpfsError
+pub fn FileSystemSyncAccessHandle::read(Self, BufferSource, at? : Int64) -> Int64 raise OpfsError
+pub fn FileSystemSyncAccessHandle::truncate(Self, Int64) -> Unit raise OpfsError
+pub fn FileSystemSyncAccessHandle::write(Self, BufferSource, at? : Int64) -> Int64 raise OpfsError
+
+#external
+pub type FileSystemWritableFileStream
+pub async fn FileSystemWritableFileStream::abort(Self) -> Unit raise OpfsError
+pub async fn FileSystemWritableFileStream::close(Self) -> Unit raise OpfsError
+pub fn FileSystemWritableFileStream::get_writer(Self) -> WritableStreamDefaultWriter raise OpfsError
+pub fn FileSystemWritableFileStream::locked(Self) -> Bool
+pub async fn FileSystemWritableFileStream::seek(Self, Int64) -> Unit raise OpfsError
+pub async fn FileSystemWritableFileStream::truncate(Self, Int64) -> Unit raise OpfsError
+pub async fn FileSystemWritableFileStream::write(Self, FileSystemWriteChunkType) -> Unit raise OpfsError
+
+pub(all) enum FileSystemWriteChunkType {
+  Data(WriteData)
+  Write(WriteData, position~ : Int64?)
+  Seek(Int64)
+  Truncate(Int64)
+}
+
+#external
+pub type ReadableStream
 
 pub(all) struct StorageEstimate {
   usage : Int64?
   quota : Int64?
 }
-
-type SyncAccessHandle
-pub fn SyncAccessHandle::close(Self) -> Unit raise OpfsError
-pub fn SyncAccessHandle::flush(Self) -> Unit raise OpfsError
-pub fn SyncAccessHandle::get_size(Self) -> Int64 raise OpfsError
-pub fn SyncAccessHandle::read(Self, FixedArray[Byte], at? : Int64, buffer_offset? : Int32, length? : Int32) -> Int32 raise OpfsError
-pub fn SyncAccessHandle::truncate(Self, Int64) -> Unit raise OpfsError
-pub fn SyncAccessHandle::write(Self, Bytes, at? : Int64, buffer_offset? : Int32, length? : Int32) -> Int32 raise OpfsError
-pub fn SyncAccessHandle::write_from(Self, FixedArray[Byte], at? : Int64, buffer_offset? : Int32, length? : Int32) -> Int32 raise OpfsError
 
 pub(all) enum SyncAccessMode {
   ReadWrite
@@ -114,13 +159,18 @@ pub(all) enum SyncAccessMode {
   ReadWriteUnsafe
 }
 
-type WritableFileStream
-pub async fn WritableFileStream::abort(Self) -> Unit raise OpfsError
-pub async fn WritableFileStream::close(Self) -> Unit raise OpfsError
-pub async fn WritableFileStream::seek(Self, Int64) -> Unit raise OpfsError
-pub async fn WritableFileStream::truncate(Self, Int64) -> Unit raise OpfsError
-pub async fn WritableFileStream::write(Self, Bytes) -> Unit raise OpfsError
-pub async fn WritableFileStream::write_at(Self, Int64, Bytes) -> Unit raise OpfsError
+#external
+pub type WritableStreamDefaultWriter
+pub async fn WritableStreamDefaultWriter::abort(Self) -> Unit raise OpfsError
+pub async fn WritableStreamDefaultWriter::close(Self) -> Unit raise OpfsError
+pub fn WritableStreamDefaultWriter::release_lock(Self) -> Unit raise OpfsError
+pub async fn WritableStreamDefaultWriter::write(Self, FileSystemWriteChunkType) -> Unit raise OpfsError
+
+pub(all) enum WriteData {
+  Buffer(BufferSource)
+  Text(String)
+  Blob(Blob)
+}
 
 // Type aliases
 

@@ -6,11 +6,8 @@ pub(all) enum SyncAccessMode {
 }
 
 ///|
-struct SyncAccessHandle {
-  raw : JsValue
-  mode : SyncAccessMode
-  mut closed : Bool
-}
+#external
+pub type FileSystemSyncAccessHandle
 
 ///|
 fn SyncAccessMode::option_name(self : SyncAccessMode) -> String {
@@ -22,10 +19,17 @@ fn SyncAccessMode::option_name(self : SyncAccessMode) -> String {
 }
 
 ///|
-pub async fn FileHandle::open_sync_access(
-  self : FileHandle,
-  mode~ : SyncAccessMode = ReadWrite,
-) -> SyncAccessHandle raise OpfsError {
+pub async fn FileSystemFileHandle::create_sync_access_handle(
+  self : FileSystemFileHandle,
+) -> FileSystemSyncAccessHandle raise OpfsError {
+  self.create_sync_access_handle_with_mode(ReadWrite)
+}
+
+///|
+pub async fn FileSystemFileHandle::create_sync_access_handle_with_mode(
+  self : FileSystemFileHandle,
+  mode : SyncAccessMode,
+) -> FileSystemSyncAccessHandle raise OpfsError {
   guard has_sync_access_api() else {
     raise local_error(
       NotSupported,
@@ -40,7 +44,7 @@ pub async fn FileHandle::open_sync_access(
     )
   }
   cancellation_point()
-  let result = settle(() => js_open_sync(self.raw, option_name))
+  let result = settle(() => js_open_sync(js_raw(self), option_name))
   if @async.is_being_cancelled() && js_ok(result) {
     let _ = invoke_sync(() => js_method(js_value(result), "close"))
   }
@@ -53,155 +57,105 @@ pub async fn FileHandle::open_sync_access(
       "Browser did not open the requested sync access mode",
     )
   }
-  { raw, mode, closed: false, }
+  js_cast(raw)
 }
 
 ///|
-fn SyncAccessHandle::require_open(
-  self : SyncAccessHandle,
+fn FileSystemSyncAccessHandle::require_write(
+  self : FileSystemSyncAccessHandle,
 ) -> Unit raise OpfsError {
-  guard !self.closed else {
-    raise local_error(Closed, "Sync access handle is closed")
-  }
-}
-
-///|
-fn SyncAccessHandle::require_write(
-  self : SyncAccessHandle,
-) -> Unit raise OpfsError {
-  self.require_open()
-  guard !(self.mode is ReadOnly) else {
+  guard !js_mode_is(js_raw(self), "read-only") else {
     raise local_error(PermissionDenied, "Sync access handle is read-only")
   }
 }
 
 ///|
-fn transfer_count(
-  operation : () -> JsValue,
-  count : Int32,
-) -> Int32 raise OpfsError {
-  let n : Double = unwrap(invoke_sync(operation))
-  checked_number(n, "transfer count", max=count.to_int64()).to_int()
-}
+extern "js" fn js_transfer(
+  handle : FileSystemSyncAccessHandle,
+  operation : String,
+  buffer : BufferSource,
+  at : Double,
+) -> JsValue =
+  #| (handle, operation, buffer, at) => Number.isNaN(at)
+  #|   ? handle[operation](buffer)
+  #|   : handle[operation](buffer, { at })
 
 ///|
-pub fn SyncAccessHandle::read(
-  self : SyncAccessHandle,
-  buffer : FixedArray[Byte],
-  at~ : Int64 = 0L,
-  buffer_offset~ : Int32 = 0,
-  length? : Int32,
-) -> Int32 raise OpfsError {
-  self.require_open()
-  let count = buffer_count(buffer.length(), buffer_offset, length)
-  let _ = range_end(at, count.to_int64())
-  transfer_count(
-    () => {
-      js_sync_read(
-        self.raw,
-        buffer,
-        buffer_offset,
-        buffer_offset + count,
-        at.to_double(),
-      )
-    },
-    count,
-  )
-}
-
-///|
-pub fn SyncAccessHandle::write(
-  self : SyncAccessHandle,
-  buffer : Bytes,
-  at~ : Int64 = 0L,
-  buffer_offset~ : Int32 = 0,
-  length? : Int32,
-) -> Int32 raise OpfsError {
-  self.require_write()
-  let count = buffer_count(buffer.length(), buffer_offset, length)
-  let _ = range_end(at, count.to_int64())
-  transfer_count(
-    () => {
-      js_sync_write(
-        self.raw,
-        buffer,
-        buffer_offset,
-        buffer_offset + count,
-        at.to_double(),
-      )
-    },
-    count,
-  )
-}
-
-///|
-pub fn SyncAccessHandle::write_from(
-  self : SyncAccessHandle,
-  buffer : FixedArray[Byte],
-  at~ : Int64 = 0L,
-  buffer_offset~ : Int32 = 0,
-  length? : Int32,
-) -> Int32 raise OpfsError {
-  self.require_write()
-  let count = buffer_count(buffer.length(), buffer_offset, length)
-  let _ = range_end(at, count.to_int64())
-  transfer_count(
-    () => {
-      js_sync_write_from(
-        self.raw,
-        buffer,
-        buffer_offset,
-        buffer_offset + count,
-        at.to_double(),
-      )
-    },
-    count,
-  )
-}
-
-///|
-pub fn SyncAccessHandle::get_size(
-  self : SyncAccessHandle,
+fn FileSystemSyncAccessHandle::transfer(
+  self : FileSystemSyncAccessHandle,
+  operation : String,
+  buffer : BufferSource,
+  at : Int64?,
 ) -> Int64 raise OpfsError {
-  self.require_open()
-  let size : Double = unwrap(invoke_sync(() => js_method(self.raw, "getSize")))
+  let length = checked_number(
+    js_number(js_raw(buffer), "byteLength"),
+    "buffer length",
+  )
+  let position = match at {
+    None => 0.0 / 0.0
+    Some(at) => {
+      let _ = range_end(at, length)
+      at.to_double()
+    }
+  }
+  let n : Double = unwrap(
+    invoke_sync(() => js_transfer(self, operation, buffer, position)),
+  )
+  checked_number(n, "transfer count", max=length)
+}
+
+///|
+/// Reads into a native buffer or view. With no offset, the browser uses its cursor.
+pub fn FileSystemSyncAccessHandle::read(
+  self : FileSystemSyncAccessHandle,
+  buffer : BufferSource,
+  at? : Int64,
+) -> Int64 raise OpfsError {
+  self.transfer("read", buffer, at)
+}
+
+///|
+/// Returns the number of bytes written. With no offset, the browser uses its cursor.
+pub fn FileSystemSyncAccessHandle::write(
+  self : FileSystemSyncAccessHandle,
+  buffer : BufferSource,
+  at? : Int64,
+) -> Int64 raise OpfsError {
+  self.require_write()
+  self.transfer("write", buffer, at)
+}
+
+///|
+pub fn FileSystemSyncAccessHandle::get_size(
+  self : FileSystemSyncAccessHandle,
+) -> Int64 raise OpfsError {
+  let size : Double = unwrap(
+    invoke_sync(() => js_method(js_raw(self), "getSize")),
+  )
   checked_number(size, "file size")
 }
 
 ///|
-pub fn SyncAccessHandle::truncate(
-  self : SyncAccessHandle,
+pub fn FileSystemSyncAccessHandle::truncate(
+  self : FileSystemSyncAccessHandle,
   size : Int64,
 ) -> Unit raise OpfsError {
   self.require_write()
   let size = offset_number(size)
-  unwrap(invoke_sync(() => js_number_method(self.raw, "truncate", size)))
+  unwrap(invoke_sync(() => js_number_method(js_raw(self), "truncate", size)))
 }
 
 ///|
-pub fn SyncAccessHandle::flush(self : SyncAccessHandle) -> Unit raise OpfsError {
+pub fn FileSystemSyncAccessHandle::flush(
+  self : FileSystemSyncAccessHandle,
+) -> Unit raise OpfsError {
   self.require_write()
-  unwrap(invoke_sync(() => js_method(self.raw, "flush")))
+  unwrap(invoke_sync(() => js_method(js_raw(self), "flush")))
 }
 
 ///|
-pub fn SyncAccessHandle::close(self : SyncAccessHandle) -> Unit raise OpfsError {
-  if !self.closed {
-    unwrap(invoke_sync(() => js_method(self.raw, "close")))
-    self.closed = true
-  }
-}
-
-///|
-/// Closes on scope exit. Use flush explicitly when required.
-pub async fn[T] FileHandle::with_sync_access(
-  self : FileHandle,
-  action : async (SyncAccessHandle) -> T raise OpfsError,
-  mode~ : SyncAccessMode = ReadWrite,
-) -> T raise OpfsError {
-  let handle = self.open_sync_access(mode~)
-  errdefer (handle.close() catch { _ => () })
-  let value = action(handle)
-  handle.close()
-  value
+pub fn FileSystemSyncAccessHandle::close(
+  self : FileSystemSyncAccessHandle,
+) -> Unit raise OpfsError {
+  unwrap(invoke_sync(() => js_method(js_raw(self), "close")))
 }

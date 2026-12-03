@@ -34,7 +34,7 @@ async test "storage exposure, missing fields, refusal, and JS error identity" {
   }
   assert_true(missing)
   let failed = try {
-    let _ = get_root()
+    let _ = get_directory()
     false
   } catch {
     OpfsError(

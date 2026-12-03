@@ -1,7 +1,12 @@
 import {
   "f4ah6o/opfs",
+  "moonbitlang/core/async",
   "moonbitlang/core/async/js_async",
   "moonbitlang/core/string",
 }
 
 pkgtype(kind: "foreign_library")
+
+import {
+  "moonbitlang/core/quickcheck",
+} for "wbtest"

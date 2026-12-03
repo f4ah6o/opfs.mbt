@@ -44,10 +44,10 @@ async function runCase(page, name, worker = false) {
 function checkOutcome(outcome) {
   if (outcome !== "ok") console.log(outcome);
   test.skip(outcome.startsWith("unsupported:") || outcome.startsWith("capacity:"), outcome);
-  expect(outcome).toBe("ok");
+  expect(outcome).toMatch(/^ok(?:$|: )/);
 }
 
-for (const name of ["directory", "writable", "model", "cancel-writable", "cancel-scope"]) {
+for (const name of ["directory", "interop", "clear-root", "remove-extension", "writable", "queue", "model", "cancel-writable", "cancel-scope"]) {
   test(`Window: ${name}`, async ({ page }) => checkOutcome(await runCase(page, name)));
 }
 for (const name of ["sync", "read-only", "unsafe", "cancel-sync"]) {

@@ -10,7 +10,7 @@ repository = "https://github.com/f4ah6o/opfs.mbt"
 
 license = "Apache-2.0"
 
-description = "Origin Private File System handles, paths, and worker I/O for MoonBit"
+description = "Origin Private File System handles, streams, and worker I/O for MoonBit"
 
 keywords = [ "opfs", "filesystem", "browser", "storage" ]
 

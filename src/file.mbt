@@ -1,96 +1,71 @@
 ///|
-pub(all) struct FileInfo {
-  size : Int64
-  last_modified_ms : Int64
+#external
+pub type FileSystemFileHandle
+
+///|
+pub fn FileSystemFileHandle::as_handle(
+  self : FileSystemFileHandle,
+) -> FileSystemHandle = "%identity"
+
+///|
+pub async fn FileSystemFileHandle::get_file(
+  self : FileSystemFileHandle,
+) -> File raise OpfsError {
+  browser_call(() => js_get_file(js_raw(self)))
 }
 
 ///|
-fn file_size(snapshot : JsValue) -> Int64 raise OpfsError {
-  checked_number(js_number(snapshot, "size"), "file size")
+#external
+pub type File
+
+///|
+pub fn File::as_blob(self : File) -> Blob = "%identity"
+
+///|
+pub fn File::name(self : File) -> String {
+  js_name(js_raw(self))
 }
 
 ///|
-pub async fn FileHandle::info(self : FileHandle) -> FileInfo raise OpfsError {
-  let snapshot = browser_call(() => js_get_file(self.raw))
-  {
-    size: file_size(snapshot),
-    last_modified_ms: checked_number(
-      js_number(snapshot, "lastModified"),
-      "lastModified",
-      min=-MAX_SAFE,
-    ),
-  }
+pub fn File::last_modified(self : File) -> Int64 raise OpfsError {
+  checked_number(
+    js_number(js_raw(self), "lastModified"),
+    "lastModified",
+    min=-MAX_SAFE,
+  )
 }
 
 ///|
-async fn read_slice(
-  snapshot : JsValue,
-  start : Int64,
-  end : Int64,
-) -> Bytes raise OpfsError {
-  let length = end - start
-  check_buffer_length(length)
-  if length == 0L {
-    return b""
-  }
-  let data : Bytes = browser_call(() => {
-    js_read_blob(snapshot, start.to_double(), end.to_double())
-  })
-  guard data.length().to_int64() == length else {
-    raise local_error(
-      InvalidState,
-      "Browser returned an unexpected Blob length",
-    )
-  }
-  data
+pub fn File::size(self : File) -> Int64 raise OpfsError {
+  self.as_blob().size()
 }
 
 ///|
-pub async fn FileHandle::read(self : FileHandle) -> Bytes raise OpfsError {
-  let snapshot = browser_call(() => js_get_file(self.raw))
-  read_slice(snapshot, 0L, file_size(snapshot))
+pub fn File::mime_type(self : File) -> String {
+  self.as_blob().mime_type()
 }
 
 ///|
-/// Reads at most length bytes from a single File snapshot.
-pub async fn FileHandle::read_range(
-  self : FileHandle,
-  offset : Int64,
-  length : Int64,
-) -> Bytes raise OpfsError {
-  let end = range_end(offset, length)
-  let snapshot = browser_call(() => js_get_file(self.raw))
-  let size = file_size(snapshot)
-  read_slice(snapshot, offset.min(size), end.min(size))
+pub fn File::slice(
+  self : File,
+  start~ : Int64 = 0L,
+  end? : Int64,
+  content_type~ : String = "",
+) -> Blob raise OpfsError {
+  self.as_blob().slice(start~, end?, content_type~)
 }
 
 ///|
-/// Replaces the full file on commit.
-pub async fn FileHandle::write(
-  self : FileHandle,
-  data : Bytes,
-) -> Unit raise OpfsError {
-  self.with_writable(stream => stream.write(data))
+pub async fn File::text(self : File) -> String raise OpfsError {
+  self.as_blob().text()
 }
 
 ///|
-pub async fn FileHandle::write_at(
-  self : FileHandle,
-  offset : Int64,
-  data : Bytes,
-  keep_existing_data~ : Bool,
-) -> Unit raise OpfsError {
-  let _ = range_end(offset, data.length().to_int64())
-  self.with_writable(keep_existing_data~, stream => {
-    stream.write_at(offset, data)
-  })
+pub async fn File::array_buffer(self : File) -> ArrayBuffer raise OpfsError {
+  self.as_blob().array_buffer()
 }
 
 ///|
-pub async fn FileHandle::truncate(
-  self : FileHandle,
-  size : Int64,
-) -> Unit raise OpfsError {
-  let _ = offset_number(size)
-  self.with_writable(keep_existing_data=true, stream => stream.truncate(size))
+pub fn File::stream(self : File) -> ReadableStream {
+  self.as_blob().stream()
 }

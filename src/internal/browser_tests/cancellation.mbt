@@ -77,15 +77,15 @@ extern "js" fn cancelled(
 
 ///|
 async fn cancel_acquisition(
-  dir : @opfs.DirectoryHandle,
+  dir : @opfs.FileSystemDirectoryHandle,
   sync_access : Bool,
 ) -> String {
-  let file = dir.get_file("acquisition", create=true)
+  let file = dir.get_file_handle("acquisition", create=true)
   try {
     if sync_access {
-      file.with_sync_access(_ => ())
+      file.create_sync_access_handle().close()
     } else {
-      file.write(b"committed")
+      write_bytes(file, b"committed")
     }
   } catch {
     @opfs.OpfsError(kind=NotSupported, ..) => return "unsupported: acquisition"
@@ -101,7 +101,7 @@ async fn cancel_acquisition(
   let eventual = cancelled(
     @js_async.Promise::from_async(abort_signal=controller.signal(), () => {
       if sync_access {
-        file.open_sync_access().close()
+        file.create_sync_access_handle().close()
       } else {
         file.create_writable().close()
       }
@@ -116,22 +116,25 @@ async fn cancel_acquisition(
     "Acquired resource must be disposed before cancellation returns",
   )
   if sync_access {
-    file.with_sync_access(_ => ())
+    file.create_sync_access_handle().close()
   } else {
     require(
-      file.read() == b"committed",
+      read_bytes(file) == b"committed",
       "Cancelled acquisition leaves committed bytes intact",
     )
-    file.write(b"reopened")
-    require(file.read() == b"reopened", "Write after cancelled acquisition")
+    write_bytes(file, b"reopened")
+    require(
+      read_bytes(file) == b"reopened",
+      "Write after cancelled acquisition",
+    )
   }
   "ok"
 }
 
 ///|
-async fn cancel_scope(dir : @opfs.DirectoryHandle) -> String {
-  let file = dir.get_file("scope", create=true)
-  file.write(b"original") catch {
+async fn cancel_scope(dir : @opfs.FileSystemDirectoryHandle) -> String {
+  let file = dir.get_file_handle("scope", create=true)
+  write_bytes(file, b"original") catch {
     @opfs.OpfsError(kind=NotSupported, ..) =>
       return "unsupported: writable streams"
     err => raise err
@@ -141,18 +144,18 @@ async fn cancel_scope(dir : @opfs.DirectoryHandle) -> String {
   let controller = @js_async.AbortController()
   let eventual = cancelled(
     @js_async.Promise::from_async(abort_signal=controller.signal(), () => {
-      file.with_writable(stream => stream.write(b"cancelled"))
+      write_bytes(file, b"cancelled")
     }),
   )
   gate_entered(write_gate).wait()
   controller.abort()
   gate_release(write_gate)
   require(
-    eventual.wait() && file.read() == b"original",
+    eventual.wait() && read_bytes(file) == b"original",
     "Scope aborted before close",
   )
   let stream = file.create_writable()
-  stream.write(b"committed")
+  stream.write(Data(Text("committed")))
   let close_gate = install_gate("FileSystemWritableFileStream", "close", "")
   defer gate_restore(close_gate)
   let close_controller = @js_async.AbortController()
@@ -162,14 +165,39 @@ async fn cancel_scope(dir : @opfs.DirectoryHandle) -> String {
     }),
   )
   gate_entered(close_gate).wait()
-  expect_kind(InvalidState, () => stream.write(b"too late"))
+  expect_kind(InvalidArgument, () => stream.write(Data(Text("too late"))))
   close_controller.abort()
   gate_release(close_gate)
   require(closing.wait(), "Close cancellation propagated after settlement")
-  expect_kind(Closed, () => stream.abort())
+  stream.abort()
   require(
-    file.read() == b"committed",
+    read_bytes(file) == b"committed",
     "Started close commits despite cancellation",
+  )
+  "ok"
+}
+
+///|
+async fn queue_case(dir : @opfs.FileSystemDirectoryHandle) -> String {
+  let file = dir.get_file_handle("queue", create=true)
+  let stream = file.create_writable() catch {
+    @opfs.OpfsError(kind=NotSupported, ..) =>
+      return "unsupported: writable streams"
+    err => raise err
+  }
+  let write_gate = install_gate("FileSystemWritableFileStream", "write", "")
+  defer gate_restore(write_gate)
+  let first = @js_async.Promise::from_async(() => {
+    stream.write(Data(Text("first")))
+  })
+  gate_entered(write_gate).wait()
+  stream.write(Data(Text("second")))
+  stream.close()
+  gate_release(write_gate)
+  first.wait()
+  require(
+    file.get_file().text() == "firstsecond",
+    "Overlapping calls use native queue",
   )
   "ok"
 }

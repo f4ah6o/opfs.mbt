@@ -1,156 +1,135 @@
 ///|
-priv enum StreamState {
-  Open
-  Busy
-  Finished
+#external
+pub type FileSystemWritableFileStream
+
+///|
+pub(all) enum WriteData {
+  Buffer(BufferSource)
+  Text(String)
+  Blob(Blob)
 }
 
 ///|
-struct WritableFileStream {
-  raw : JsValue
-  mut state : StreamState
-  mut position : Int64
+pub(all) enum FileSystemWriteChunkType {
+  Data(WriteData)
+  Write(WriteData, position~ : Int64?)
+  Seek(Int64)
+  Truncate(Int64)
 }
 
 ///|
-pub async fn FileHandle::create_writable(
-  self : FileHandle,
+pub async fn FileSystemFileHandle::create_writable(
+  self : FileSystemFileHandle,
   keep_existing_data~ : Bool = false,
-) -> WritableFileStream raise OpfsError {
+) -> FileSystemWritableFileStream raise OpfsError {
   cancellation_point()
-  guard js_can_call(self.raw, "createWritable") else {
+  let raw = js_raw(self)
+  guard js_can_call(raw, "createWritable") else {
     raise local_error(NotSupported, "Browser does not expose writable streams")
   }
-  let result = settle(() => js_open_writable(self.raw, keep_existing_data))
+  let result = settle(() => js_open_writable(raw, keep_existing_data))
   if @async.is_being_cancelled() && js_ok(result) {
-    let raw = js_value(result)
-    let _ = settle(() => js_method(raw, "abort"))
+    let _ = settle(() => js_method(js_value(result), "abort"))
   }
   cancellation_point()
-  { raw: unwrap(result, lock=true), state: Open, position: 0L, }
+  unwrap(result, lock=true)
 }
 
 ///|
-fn WritableFileStream::require_open(
-  self : WritableFileStream,
-) -> Unit raise OpfsError {
-  match self.state {
-    Open => ()
-    Busy =>
-      raise local_error(InvalidState, "Another stream operation is in progress")
-    Finished => raise local_error(Closed, "Writable stream has ended")
+fn WriteData::native(self : WriteData) -> JsValue {
+  match self {
+    Buffer(buffer) => js_raw(buffer)
+    Text(text) => js_raw(text)
+    Blob(blob) => js_raw(blob)
   }
 }
 
 ///|
-async fn WritableFileStream::operate(
-  self : WritableFileStream,
-  call : () -> JsValue,
-  terminal~ : Bool = false,
-  position? : Int64,
-) -> Unit raise OpfsError {
-  cancellation_point()
-  self.state = Busy
-  defer {
-    self.state = if terminal { Finished } else { Open }
+extern "js" fn js_write_params(data : JsValue, position : Double) -> JsValue =
+  #| (data, position) => Number.isNaN(position)
+  #|   ? { type: 'write', data }
+  #|   : { type: 'write', data, position }
+
+///|
+extern "js" fn js_seek_params(position : Double) -> JsValue =
+  #| position => ({ type: 'seek', position })
+
+///|
+extern "js" fn js_truncate_params(size : Double) -> JsValue =
+  #| size => ({ type: 'truncate', size })
+
+///|
+fn FileSystemWriteChunkType::native(
+  self : FileSystemWriteChunkType,
+) -> JsValue raise OpfsError {
+  match self {
+    Data(data) => data.native()
+    Write(data, position~) => {
+      let position = match position {
+        Some(position) => offset_number(position)
+        None => 0.0 / 0.0
+      }
+      js_write_params(data.native(), position)
+    }
+    Seek(position) => js_seek_params(offset_number(position))
+    Truncate(size) => js_truncate_params(offset_number(size))
   }
-  let result = settle(call)
-  if js_ok(result) && position is Some(position) {
-    self.position = position
-  }
-  cancellation_point()
-  unwrap(result)
 }
 
 ///|
-pub async fn WritableFileStream::write(
-  self : WritableFileStream,
-  data : Bytes,
+extern "js" fn js_write(stream : JsValue, chunk : JsValue) -> JsValue =
+  #| (stream, chunk) => stream.write(chunk)
+
+///|
+pub async fn FileSystemWritableFileStream::write(
+  self : FileSystemWritableFileStream,
+  chunk : FileSystemWriteChunkType,
 ) -> Unit raise OpfsError {
-  self.require_open()
-  let end = range_end(self.position, data.length().to_int64())
-  self.operate(() => js_stream_write(self.raw, data), position=end)
+  let chunk = chunk.native()
+  browser_call(() => js_write(js_raw(self), chunk))
 }
 
 ///|
-pub async fn WritableFileStream::write_at(
-  self : WritableFileStream,
-  offset : Int64,
-  data : Bytes,
+pub async fn FileSystemWritableFileStream::seek(
+  self : FileSystemWritableFileStream,
+  position : Int64,
 ) -> Unit raise OpfsError {
-  self.require_open()
-  let end = range_end(offset, data.length().to_int64())
-  self.operate(
-    () => js_stream_write_at(self.raw, offset.to_double(), data),
-    position=end,
-  )
+  let position = offset_number(position)
+  browser_call(() => js_number_method(js_raw(self), "seek", position))
 }
 
 ///|
-pub async fn WritableFileStream::seek(
-  self : WritableFileStream,
-  offset : Int64,
-) -> Unit raise OpfsError {
-  self.require_open()
-  let numeric = offset_number(offset)
-  self.operate(
-    () => js_number_method(self.raw, "seek", numeric),
-    position=offset,
-  )
-}
-
-///|
-pub async fn WritableFileStream::truncate(
-  self : WritableFileStream,
+pub async fn FileSystemWritableFileStream::truncate(
+  self : FileSystemWritableFileStream,
   size : Int64,
 ) -> Unit raise OpfsError {
-  self.require_open()
-  let numeric = offset_number(size)
-  self.operate(
-    () => js_number_method(self.raw, "truncate", numeric),
-    position=self.position.min(size),
-  )
+  let size = offset_number(size)
+  browser_call(() => js_number_method(js_raw(self), "truncate", size))
 }
 
 ///|
-pub async fn WritableFileStream::close(
-  self : WritableFileStream,
+pub async fn FileSystemWritableFileStream::close(
+  self : FileSystemWritableFileStream,
 ) -> Unit raise OpfsError {
-  self.require_open()
-  self.operate(() => js_method(self.raw, "close"), terminal=true)
+  browser_call(() => js_method(js_raw(self), "close"))
 }
 
 ///|
-pub async fn WritableFileStream::abort(
-  self : WritableFileStream,
+pub async fn FileSystemWritableFileStream::abort(
+  self : FileSystemWritableFileStream,
 ) -> Unit raise OpfsError {
-  self.require_open()
-  self.operate(() => js_method(self.raw, "abort"), terminal=true)
+  browser_call(() => js_method(js_raw(self), "abort"))
 }
 
 ///|
-async fn WritableFileStream::discard(
-  self : WritableFileStream,
-) -> Unit noraise + nocancel {
-  if self.state is Open {
-    self.state = Busy
-    defer {
-      self.state = Finished
-    }
-    let _ = settle(() => js_method(self.raw, "abort"))
-  }
-}
+pub extern "js" fn FileSystemWritableFileStream::locked(
+  self : FileSystemWritableFileStream,
+) -> Bool =
+  #| stream => stream.locked
 
 ///|
-/// Owns stream termination. The callback writes without closing or aborting.
-pub async fn[T] FileHandle::with_writable(
-  self : FileHandle,
-  action : async (WritableFileStream) -> T raise OpfsError,
-  keep_existing_data~ : Bool = false,
-) -> T raise OpfsError {
-  let stream = self.create_writable(keep_existing_data~)
-  errdefer stream.discard()
-  let value = action(stream)
-  stream.close()
-  value
+pub fn FileSystemWritableFileStream::get_writer(
+  self : FileSystemWritableFileStream,
+) -> WritableStreamDefaultWriter raise OpfsError {
+  unwrap(invoke_sync(() => js_method(js_raw(self), "getWriter")))
 }

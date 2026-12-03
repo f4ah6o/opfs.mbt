@@ -1,93 +1,46 @@
 ///|
-struct DirectoryHandle {
-  raw : JsValue
-}
+#external
+pub type FileSystemDirectoryHandle
 
 ///|
-struct FileHandle {
-  raw : JsValue
-}
+pub fn FileSystemDirectoryHandle::as_handle(
+  self : FileSystemDirectoryHandle,
+) -> FileSystemHandle = "%identity"
 
 ///|
-pub(all) enum Entry {
-  File(FileHandle)
-  Directory(DirectoryHandle)
-}
-
-///|
-fn Entry::raw(self : Entry) -> JsValue {
-  match self {
-    File(file) => file.raw
-    Directory(directory) => directory.raw
-  }
-}
-
-///|
-pub fn Entry::name(self : Entry) -> String {
-  js_name(self.raw())
-}
-
-///|
-pub fn DirectoryHandle::name(self : DirectoryHandle) -> String {
-  js_name(self.raw)
-}
-
-///|
-pub fn FileHandle::name(self : FileHandle) -> String {
-  js_name(self.raw)
-}
-
-///|
-pub async fn DirectoryHandle::get_file(
-  self : DirectoryHandle,
+pub async fn FileSystemDirectoryHandle::get_file_handle(
+  self : FileSystemDirectoryHandle,
   name : String,
   create~ : Bool = false,
-) -> FileHandle raise OpfsError {
-  validate_name(name)
-  { raw: browser_call(() => js_file(self.raw, name, create)), }
+) -> FileSystemFileHandle raise OpfsError {
+  browser_call(() => js_file(js_raw(self), name, create))
 }
 
 ///|
-pub async fn DirectoryHandle::get_directory(
-  self : DirectoryHandle,
+pub async fn FileSystemDirectoryHandle::get_directory_handle(
+  self : FileSystemDirectoryHandle,
   name : String,
   create~ : Bool = false,
-) -> DirectoryHandle raise OpfsError {
-  validate_name(name)
-  { raw: browser_call(() => js_directory(self.raw, name, create)), }
+) -> FileSystemDirectoryHandle raise OpfsError {
+  browser_call(() => js_directory(js_raw(self), name, create))
 }
 
 ///|
-pub async fn DirectoryHandle::remove_entry(
-  self : DirectoryHandle,
+pub async fn FileSystemDirectoryHandle::remove_entry(
+  self : FileSystemDirectoryHandle,
   name : String,
   recursive~ : Bool = false,
 ) -> Unit raise OpfsError {
-  validate_name(name)
-  browser_call(() => js_remove(self.raw, name, recursive))
-}
-
-///|
-pub async fn DirectoryHandle::list_entries(
-  self : DirectoryHandle,
-) -> Array[Entry] raise OpfsError {
-  let raw : FixedArray[JsValue] = browser_call(() => js_entries(self.raw))
-  Array::from_fixed_array(raw).map(entry => {
-    if js_is_directory(entry) {
-      Directory({ raw: entry, })
-    } else {
-      File({ raw: entry, })
-    }
-  })
+  browser_call(() => js_remove_entry(js_raw(self), name, recursive))
 }
 
 ///|
 /// Returns an empty array for the directory itself, or None outside its subtree.
-pub async fn DirectoryHandle::resolve(
-  self : DirectoryHandle,
-  target : Entry,
+pub async fn FileSystemDirectoryHandle::resolve(
+  self : FileSystemDirectoryHandle,
+  target : FileSystemHandle,
 ) -> Array[String]? raise OpfsError {
-  let raw = browser_call(() => js_resolve(self.raw, target.raw()))
+  let raw = browser_call(() => js_resolve(js_raw(self), js_raw(target)))
   if js_is_null(raw) {
     None
   } else {
@@ -96,25 +49,19 @@ pub async fn DirectoryHandle::resolve(
 }
 
 ///|
-pub async fn Entry::is_same_entry(
-  self : Entry,
-  target : Entry,
-) -> Bool raise OpfsError {
-  browser_call(() => js_same_entry(self.raw(), target.raw()))
-}
-
-///|
-pub async fn DirectoryHandle::is_same_entry(
-  self : DirectoryHandle,
-  target : Entry,
-) -> Bool raise OpfsError {
-  Entry::Directory(self).is_same_entry(target)
-}
-
-///|
-pub async fn FileHandle::is_same_entry(
-  self : FileHandle,
-  target : Entry,
-) -> Bool raise OpfsError {
-  Entry::File(self).is_same_entry(target)
+/// Removes the children observed during enumeration, retaining this directory.
+pub async fn FileSystemDirectoryHandle::clear(
+  self : FileSystemDirectoryHandle,
+) -> Unit raise OpfsError {
+  let keys = self.keys()
+  let names : Array[String] = []
+  while keys.next() is Some(name) {
+    names.push(name)
+  }
+  for name in names {
+    self.remove_entry(name, recursive=true) catch {
+      OpfsError(kind=NotFound, ..) => ()
+      err => raise err
+    }
+  }
 }

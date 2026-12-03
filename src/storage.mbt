@@ -27,9 +27,9 @@ fn require_storage(operation_name : String) -> Unit raise OpfsError {
 }
 
 ///|
-pub async fn get_root() -> DirectoryHandle raise OpfsError {
+pub async fn get_directory() -> FileSystemDirectoryHandle raise OpfsError {
   require_storage("getDirectory")
-  { raw: browser_call(() => js_storage("getDirectory")), }
+  browser_call(() => js_storage("getDirectory"))
 }
 
 ///|

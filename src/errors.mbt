@@ -11,8 +11,6 @@ pub(all) enum ErrorKind {
   QuotaExceeded
   LockConflict
   Aborted
-  Closed
-  TooLarge
   Unknown
 }
 
@@ -67,9 +65,6 @@ fn classify_error(
 const MAX_SAFE : Int64 = 9007199254740991L
 
 ///|
-const MAX_BUFFER : Int64 = 2147483647L
-
-///|
 fn offset_number(value : Int64) -> Double raise OpfsError {
   guard value >= 0L && value <= MAX_SAFE else {
     raise local_error(InvalidArgument, "Size or offset is outside 0..2^53-1")
@@ -100,30 +95,4 @@ fn checked_number(
     raise local_error(InvalidState, "Browser returned an invalid \{field}")
   }
   value.to_int64()
-}
-
-///|
-fn check_buffer_length(length : Int64) -> Unit raise OpfsError {
-  guard length <= MAX_BUFFER else {
-    raise local_error(
-      TooLarge,
-      "Result cannot fit in Bytes. Use read_range with smaller chunks.",
-    )
-  }
-}
-
-///|
-fn buffer_count(
-  capacity : Int32,
-  start : Int32,
-  length : Int32?,
-) -> Int32 raise OpfsError {
-  guard start >= 0 && start <= capacity else {
-    raise local_error(InvalidArgument, "Buffer offset is out of bounds")
-  }
-  let count = length.unwrap_or(capacity - start)
-  guard count >= 0 && count <= capacity - start else {
-    raise local_error(InvalidArgument, "Buffer length is out of bounds")
-  }
-  count
 }

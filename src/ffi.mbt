@@ -119,20 +119,12 @@ extern "js" fn js_file(
   #| (handle, name, create) => handle.getFileHandle(name, { create })
 
 ///|
-extern "js" fn js_remove(
+extern "js" fn js_remove_entry(
   handle : JsValue,
   name : String,
   recursive : Bool,
 ) -> JsValue =
   #| (handle, name, recursive) => handle.removeEntry(name, { recursive })
-
-///|
-extern "js" fn js_entries(handle : JsValue) -> JsValue =
-  #| async handle => {
-  #|   const entries = [];
-  #|   for await (const entry of handle.values()) entries.push(entry);
-  #|   return entries;
-  #| }
 
 ///|
 extern "js" fn js_resolve(directory : JsValue, target : JsValue) -> JsValue =
@@ -170,32 +162,12 @@ extern "js" fn js_number(value : JsValue, field : String) -> Double =
   #| (value, field) => typeof value[field] === 'number' ? value[field] : NaN
 
 ///|
-extern "js" fn js_read_blob(
-  file : JsValue,
-  start : Double,
-  end : Double,
-) -> JsValue =
-  #| async (file, start, end) => new Uint8Array(await file.slice(start, end).arrayBuffer())
-
-///|
 extern "js" fn js_open_writable(file : JsValue, keep : Bool) -> JsValue =
   #| (file, keep) => file.createWritable({ keepExistingData: keep })
 
 ///|
 extern "js" fn js_open_sync(file : JsValue, mode : String) -> JsValue =
   #| (file, mode) => mode === '' ? file.createSyncAccessHandle() : file.createSyncAccessHandle({ mode })
-
-///|
-extern "js" fn js_stream_write(stream : JsValue, bytes : Bytes) -> JsValue =
-  #| (stream, bytes) => stream.write(bytes)
-
-///|
-extern "js" fn js_stream_write_at(
-  stream : JsValue,
-  at : Double,
-  bytes : Bytes,
-) -> JsValue =
-  #| (stream, position, data) => stream.write({ type: 'write', position, data })
 
 ///|
 extern "js" fn js_method(handle : JsValue, operation_name : String) -> JsValue =
@@ -210,35 +182,8 @@ extern "js" fn js_number_method(
   #| (handle, operation_name, n) => handle[operation_name](n)
 
 ///|
-extern "js" fn js_sync_read(
-  handle : JsValue,
-  bytes : FixedArray[Byte],
-  start : Int32,
-  end : Int32,
-  at : Double,
-) -> JsValue =
-  #| (handle, bytes, start, end, at) => handle.read(bytes.subarray(start, end), { at })
-
-///|
-extern "js" fn js_sync_write(
-  handle : JsValue,
-  bytes : Bytes,
-  start : Int32,
-  end : Int32,
-  at : Double,
-) -> JsValue =
-  #| (handle, bytes, start, end, at) => handle.write(bytes.subarray(start, end), { at })
-
-///|
-extern "js" fn js_sync_write_from(
-  handle : JsValue,
-  bytes : FixedArray[Byte],
-  start : Int32,
-  end : Int32,
-  at : Double,
-) -> JsValue =
-  #| (handle, bytes, start, end, at) => handle.write(bytes.subarray(start, end), { at })
-
-///|
 extern "js" fn js_can_call(handle : JsValue, name : String) -> Bool =
   #| (handle, name) => typeof handle[name] === 'function'
+
+///|
+fn[T] js_raw(value : T) -> JsValue = "%identity"

@@ -50,19 +50,21 @@ fn page_offsets(count : Int32, random : Bool) -> Array[Int32] {
 }
 
 ///|
-fn check_count(count : Int32, expected : Int32) -> Unit raise @opfs.OpfsError {
-  guard count == expected else { raise invalid("Short page transfer") }
+fn check_count(count : Int64, expected : Int32) -> Unit raise @opfs.OpfsError {
+  guard count == expected.to_int64() else {
+    raise invalid("Short page transfer")
+  }
 }
 
 ///|
 async fn run_sync(
-  file : @opfs.FileHandle,
+  file : @opfs.FileSystemFileHandle,
   order : Array[Int32],
   page_size : Int32,
   reuse : Bool,
 ) -> Timing raise @opfs.OpfsError {
   let buffer = FixedArray::make(page_size, b'\x00')
-  let handle = file.open_sync_access()
+  let handle = file.create_sync_access_handle()
   errdefer (handle.close() catch { _ => () })
   let start_write = clock_ms()
   for page in order {
@@ -73,7 +75,10 @@ async fn run_sync(
     }
     fill_page(bytes, page)
     check_count(
-      handle.write_from(bytes, at=page.to_int64() * page_size.to_int64()),
+      handle.write(
+        @opfs.BufferSource::from_uint8_array(bytes),
+        at=page.to_int64() * page_size.to_int64(),
+      ),
       page_size,
     )
   }
@@ -82,7 +87,7 @@ async fn run_sync(
   let end_flush = clock_ms()
   handle.close()
   let end_write_close = clock_ms()
-  let reader = file.open_sync_access()
+  let reader = file.create_sync_access_handle()
   errdefer (reader.close() catch { _ => () })
   let start_read = clock_ms()
   for page in order {
@@ -92,7 +97,10 @@ async fn run_sync(
       FixedArray::make(page_size, b'\x00')
     }
     check_count(
-      reader.read(bytes, at=page.to_int64() * page_size.to_int64()),
+      reader.read(
+        @opfs.BufferSource::from_uint8_array(bytes),
+        at=page.to_int64() * page_size.to_int64(),
+      ),
       page_size,
     )
   }
@@ -103,7 +111,10 @@ async fn run_sync(
   file.with_sync_access(check => {
     for page in order {
       check_count(
-        check.read(buffer, at=page.to_int64() * page_size.to_int64()),
+        check.read(
+          @opfs.BufferSource::from_uint8_array(buffer),
+          at=page.to_int64() * page_size.to_int64(),
+        ),
         page_size,
       )
       for index in 0..<page_size {
@@ -125,15 +136,20 @@ async fn run_sync(
 
 ///|
 async fn run_async(
-  file : @opfs.FileHandle,
+  file : @opfs.FileSystemFileHandle,
   order : Array[Int32],
   page_size : Int32,
 ) -> Timing raise @opfs.OpfsError {
   let (begin_io, end_write) = file.with_writable(stream => {
     let begin_io = clock_ms()
     for page in order {
-      let bytes = Bytes::makei(page_size, index => page_value(page, index))
-      stream.write_at(page.to_int64() * page_size.to_int64(), bytes)
+      let bytes = FixedArray::makei(page_size, index => page_value(page, index))
+      stream.write(
+        Write(
+          Buffer(@opfs.BufferSource::from_uint8_array(bytes)),
+          position=Some(page.to_int64() * page_size.to_int64()),
+        ),
+      )
     }
     (begin_io, clock_ms())
   })
@@ -144,7 +160,7 @@ async fn run_async(
       page.to_int64() * page_size.to_int64(),
       page_size.to_int64(),
     )
-    check_count(bytes.length(), page_size)
+    check_count(bytes.length().to_int64(), page_size)
   }
   let end_read = clock_ms()
   for page in order {
@@ -181,18 +197,18 @@ fn throughput(ms : Double, total : Int32) -> Json {
 
 ///|
 async fn benchmark_case(
-  directory : @opfs.DirectoryHandle,
+  directory : @opfs.FileSystemDirectoryHandle,
   order : Array[Int32],
   page : Int32,
   strategy : Strategy,
   random : Bool,
 ) -> Json raise @opfs.OpfsError {
   let name = "run-" + random_id()
-  let file = directory.get_file(name, create=true)
+  let file = directory.get_file_handle(name, create=true)
   let result = Ok(run_samples(file, order, page, strategy, random)) catch {
     err => Err(err)
   }
-  directory.remove_file(name)
+  directory.remove_entry(name)
   match result {
     Ok(value) => value
     Err(err) => raise err
@@ -201,7 +217,7 @@ async fn benchmark_case(
 
 ///|
 async fn run_samples(
-  file : @opfs.FileHandle,
+  file : @opfs.FileSystemFileHandle,
   order : Array[Int32],
   page : Int32,
   strategy : Strategy,
@@ -258,7 +274,7 @@ async fn run_benchmark(
       "Benchmark requires whole 4, 16, or 64 KiB pages (maximum 64 MiB)",
     )
   }
-  let directory = @opfs.get_root().get_directory(
+  let directory = @opfs.get_directory().get_directory_handle(
     benchmark_directory,
     create=true,
   )
