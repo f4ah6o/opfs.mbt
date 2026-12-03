@@ -41,17 +41,25 @@ async function runCase(page, name, worker = false) {
   }), name);
 }
 
-function checkOutcome(outcome) {
+function checkOutcome(outcome, optionalOutcome) {
   if (outcome !== "ok") console.log(outcome);
-  test.skip(outcome.startsWith("unsupported:") || outcome.startsWith("capacity:"), outcome);
+  if (optionalOutcome && outcome.startsWith(optionalOutcome)) test.skip(true, outcome);
   expect(outcome).toMatch(/^ok(?:$|: )/);
 }
 
 for (const name of ["directory", "interop", "clear-root", "remove-extension", "writable", "queue", "model", "cancel-writable", "cancel-scope"]) {
   test(`Window: ${name}`, async ({ page }) => checkOutcome(await runCase(page, name)));
 }
-for (const name of ["sync", "read-only", "unsafe", "cancel-sync"]) {
+for (const name of ["sync", "detached-buffer", "cancel-sync"]) {
   test(`Dedicated Worker: ${name}`, async ({ page }) => checkOutcome(await runCase(page, name, true)));
+}
+for (const [name, unavailable] of [
+  ["read-only", "unsupported: read-only"],
+  ["unsafe", "unsupported: readwrite-unsafe"],
+]) {
+  test(`Dedicated Worker: ${name}`, async ({ page }) => {
+    checkOutcome(await runCase(page, name, true), unavailable);
+  });
 }
 
 test("large positioned write and cleanup", async ({ playwright, browserName }, testInfo) => {
@@ -64,7 +72,7 @@ test("large positioned write and cleanup", async ({ playwright, browserName }, t
     baseURL: testInfo.project.use.baseURL,
   });
   try {
-    checkOutcome(await runCase(context.pages()[0] ?? await context.newPage(), "large"));
+    checkOutcome(await runCase(context.pages()[0] ?? await context.newPage(), "large"), "capacity:");
   } finally {
     await context.close();
   }
@@ -88,7 +96,7 @@ test("static demo under a subpath at 360 px and after reload", async ({ page }) 
 
   const writable = await page.evaluate(() =>
     typeof globalThis.FileSystemFileHandle?.prototype.createWritable === "function");
-  test.skip(!writable, "unsupported: writable streams");
+  expect(writable, "Writable streams are required").toBe(true);
   const data = Buffer.alloc(2 ** 20 + 3, 0x61);
   data.set([0, 0xff, 0x62], 2 ** 20);
   await page.getByLabel("Upload a file").setInputFiles({
@@ -152,15 +160,17 @@ test("benchmark and page storage byte verification", async ({ page, browser, bro
   await page.goto("/subpath/fixture.html");
   const writable = await page.evaluate(() =>
     typeof globalThis.FileSystemFileHandle?.prototype.createWritable === "function");
-  test.skip(!writable, "unsupported: writable streams");
+  expect(writable, "Writable streams are required").toBe(true);
   const measured = await benchmark(page, 8 * 2 ** 20, 64 * 1024);
   expect(measured.warmups).toBe(1);
   expect(measured.samples).toBe(3);
-  expect(measured.cases).toHaveLength(measured.syncSupported ? 6 : 2);
+  expect(measured.syncSupported).toBe(true);
+  expect(measured.cases).toHaveLength(6);
   // Smaller data set exercises the other page sizes without repeating the full benchmark.
   for (const pageSize of [4 * 1024, 16 * 1024]) {
     const result = await benchmark(page, 256 * 1024, pageSize);
-    expect(result.cases).toHaveLength(measured.syncSupported ? 6 : 2);
+    expect(result.syncSupported).toBe(true);
+    expect(result.cases).toHaveLength(6);
   }
   const report = { browser: browserName, version: browser.version(), headless: true, ...measured };
   await testInfo.attach("benchmark", { body: JSON.stringify(report, null, 2), contentType: "application/json" });

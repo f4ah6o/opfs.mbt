@@ -4,18 +4,29 @@ MoonBit bindings for the browser’s Origin Private File System (OPFS). Build wi
 
 ## Asynchronous I/O
 
-Import `"f4ah6o/opfs"` in `moon.pkg`. Use `has_opfs_api()` to detect API exposure and `get_directory()` to open the root. Open a nested directory one name at a time. The browser validates each name.
+Import `"f4ah6o/opfs"` in `moon.pkg`. The examples also import `"moonbitlang/core/async"` to run cleanup during cancellation. Use `has_opfs_api()` to detect API exposure and `get_directory()` to open the root. Open a nested directory one name at a time. The browser validates each name.
 
 ```mbt check
+///|
+extern "js" fn async_example_directory_name() -> String =
+  #| () => "opfs-example-" + crypto.randomUUID()
+
 ///|
 async test "OPFS async example" {
   if !@opfs.has_opfs_api() {
     return
   }
   let root = @opfs.get_directory()
-  let directory = root.get_directory_handle("examples", create=true)
+  let name = async_example_directory_name()
+  defer (@async.protect_from_cancel(() => {
+    root.remove_entry(name, recursive=true)
+  }) catch {
+    _ => ()
+  })
+  let directory = root.get_directory_handle(name, create=true)
   let handle = directory.get_file_handle("example.bin", create=true)
   let stream = handle.create_writable()
+  errdefer (@async.protect_from_cancel(() => stream.abort()) catch { _ => () })
   stream.write(Data(Buffer(@opfs.BufferSource::from_bytes(b"\x00\xffMoonBit"))))
   stream.close()
 
@@ -23,9 +34,9 @@ async test "OPFS async example" {
   let header = file.slice(end=2L).array_buffer().as_uint8_array()
   assert_eq(header, [b'\x00', b'\xff'])
   let update = handle.create_writable(keep_existing_data=true)
+  errdefer (@async.protect_from_cancel(() => update.abort()) catch { _ => () })
   update.write(Write(Text("OPFS"), position=Some(2L)))
   update.close()
-  directory.remove_entry("example.bin")
 }
 ```
 
@@ -39,12 +50,23 @@ Compile a separate JS entry point for the worker. Call `has_sync_access_api()` t
 
 ```mbt check
 ///|
+extern "js" fn worker_example_directory_name() -> String =
+  #| () => "opfs-worker-example-" + crypto.randomUUID()
+
+///|
 async test "OPFS worker example" {
   if !@opfs.has_sync_access_api() {
     return
   }
   let root = @opfs.get_directory()
-  let file = root.get_file_handle("worker-example.bin", create=true)
+  let name = worker_example_directory_name()
+  defer (@async.protect_from_cancel(() => {
+    root.remove_entry(name, recursive=true)
+  }) catch {
+    _ => ()
+  })
+  let directory = root.get_directory_handle(name, create=true)
+  let file = directory.get_file_handle("worker-example.bin", create=true)
   let handle = file.create_sync_access_handle()
   errdefer (handle.close() catch { _ => () })
   let buffer = FixedArray::make(4096, b'\x31')
@@ -62,7 +84,6 @@ async test "OPFS worker example" {
   assert_eq(written, 4096L)
   assert_eq(received, 4096L)
   assert_eq(output, buffer)
-  root.remove_entry("worker-example.bin")
 }
 ```
 
@@ -94,6 +115,7 @@ Use `remove_entry(name, recursive=true)` to delete a child and its subtree. `cle
 ## Demo and verification
 
 The demo and browser checks use Node.js 24+, Python 3, and Playwright browser binaries.
+GitHub Actions runs the MoonBit tests and the Chromium, Firefox, and WebKit suites on pushes to `main` and on pull requests.
 
 ```sh
 npm ci

@@ -407,6 +407,31 @@ extern "js" fn data_view(
   #| (bytes, offset, length) => new DataView(bytes.buffer, bytes.byteOffset + offset, length)
 
 ///|
+extern "js" fn detached_data_view() -> @opfs.BufferSource =
+  #| () => {
+  #|   const buffer = new ArrayBuffer(8);
+  #|   const view = new DataView(buffer);
+  #|   structuredClone(buffer, { transfer: [buffer] });
+  #|   return view;
+  #| }
+
+///|
+async fn detached_buffer_case(dir : @opfs.FileSystemDirectoryHandle) -> String {
+  let file = dir.get_file_handle("detached", create=true)
+  let handle = file.create_sync_access_handle()
+  defer (handle.close() catch { _ => () })
+  let detached = detached_data_view()
+  expect_sync_kind(InvalidArgument, () => {
+    let _ = handle.read(detached)
+  })
+  expect_sync_kind(InvalidArgument, () => {
+    let _ = handle.write(detached, at=0L)
+  })
+  require(handle.get_size() == 0L, "Rejected buffer did not change the file")
+  "ok"
+}
+
+///|
 async fn read_only_case(dir : @opfs.FileSystemDirectoryHandle) -> String {
   let file = dir.get_file_handle("read-only", create=true)
   let handle = file.create_sync_access_handle_with_mode(ReadOnly) catch {
@@ -500,6 +525,7 @@ pub fn run_case(name : String) -> @js_async.Promise[String] {
         "writable" => writable_cases(dir)
         "model" => model_cases(dir)
         "sync" => sync_cases(dir)
+        "detached-buffer" => detached_buffer_case(dir)
         "read-only" => read_only_case(dir)
         "unsafe" => unsafe_case(dir)
         "large" => large_offset_case(dir)

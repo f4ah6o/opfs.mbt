@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up MoonBit
+        run: |
+          export MOONBIT_INSTALL_VERSION
+          MOONBIT_INSTALL_VERSION="$(awk '$1 == "moonbit" { print $2 }' .tool-versions)"
+          test -n "$MOONBIT_INSTALL_VERSION"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install-moonbit.sh"
+          bash "$RUNNER_TEMP/install-moonbit.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Check and test MoonBit
+        run: |
+          moon check --target js --deny-warn
+          moon test --target js --deny-warn
+      - name: Install Playwright and browser dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium firefox webkit
+      - name: Test in Chromium, Firefox, and WebKit
+        run: npm run test:browser

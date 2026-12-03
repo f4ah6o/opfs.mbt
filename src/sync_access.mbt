@@ -87,10 +87,10 @@ fn FileSystemSyncAccessHandle::transfer(
   buffer : BufferSource,
   at : Int64?,
 ) -> Int64 raise OpfsError {
-  let length = checked_number(
-    js_number(js_raw(buffer), "byteLength"),
-    "buffer length",
+  let byte_length : Double = unwrap(
+    invoke_sync(() => js_raw(js_number(js_raw(buffer), "byteLength"))),
   )
+  let length = checked_number(byte_length, "buffer length")
   let position = match at {
     None => 0.0 / 0.0
     Some(at) => {
