@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/opfs/internal/demo"
+
+import {
+  "moonbitlang/core/async/js_async",
+}
+
+// Values
+pub fn benchmark(Int32, Int32) -> @js_async.Promise[String]
+
+pub fn command(String, String) -> @js_async.Promise[String]
+
+pub fn read(String, String, Int32) -> @js_async.Promise[Bytes]
+
+pub fn upload_file(String, Upload) -> @js_async.Promise[Unit]
+
+pub fn worker_capability() -> @js_async.Promise[Bool]
+
+pub fn write_at(String, String, Bytes) -> @js_async.Promise[Unit]
+
+// Errors
+
+// Types and methods
+type Upload
+
+// Type aliases
+
+// Traits

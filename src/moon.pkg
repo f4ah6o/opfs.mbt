@@ -1,1 +1,8 @@
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/js_async",
+}
 
+import {
+  "moonbitlang/core/quickcheck",
+} for "wbtest"

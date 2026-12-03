@@ -1,0 +1,7 @@
+import {
+  "f4ah6o/opfs",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/string",
+}
+
+pkgtype(kind: "foreign_library")

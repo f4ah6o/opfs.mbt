@@ -1,0 +1,15 @@
+{
+  "name": "opfs-moonbit-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:demo": "moon build --target js --release --deny-warn && moon run tools/build_demo.mbtx",
+    "test:browser": "npm run build:demo && moon run tools/stage_browser_tests.mbtx && playwright test",
+    "bench": "npm run build:demo && moon run tools/stage_browser_tests.mbtx && playwright test --grep benchmark"
+  },
+  "devDependencies": {
+    "@mizchi/vlmkit": "^0.28.0",
+    "@playwright/test": "^1.65.2"
+  }
+}

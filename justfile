@@ -13,13 +13,10 @@ check:
     moon check --deny-warn --target {{target}}
 
 test:
-    moon test --target {{target}}
+    moon test --target {{target}} --deny-warn
 
 test-update:
     moon test --update --target {{target}}
-
-run:
-    moon run src/main --target {{target}}
 
 info:
     moon info

@@ -1,0 +1,19 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+}
+----
+
+///|
+async fn copy(source : String, target : String) -> Unit {
+  @fs.write_binary(target, @fs.read_binary(source)[:])
+}
+
+///|
+async fn main {
+  @fs.mkdir("dist", allow_existing=true)
+  for name in ["index.html", "style.css", "app.js", "worker.js"] {
+    copy("demo/" + name, "dist/" + name)
+  }
+  copy("_build/js/release/build/internal/demo/demo.js", "dist/demo.js")
+}

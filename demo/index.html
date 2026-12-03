@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OPFS Explorer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <h1>OPFS Explorer</h1>
+      <p>Inspect files stored by this browser and measure Worker I/O.</p>
+    </header>
+
+    <section class="storage" aria-label="Storage">
+      <dl>
+        <div><dt>OPFS</dt><dd id="availability">Checking…</dd></div>
+        <div><dt>Worker sync I/O</dt><dd id="sync-status">Checking…</dd></div>
+        <div><dt>Origin usage</dt><dd id="usage">—</dd></div>
+        <div><dt>Origin quota</dt><dd id="quota">—</dd></div>
+        <div><dt>Persistence</dt><dd id="persistence">—</dd></div>
+      </dl>
+      <button data-action="persist" type="button">Request persistence</button>
+    </section>
+
+    <div class="workspace">
+      <section class="panel tree-panel" aria-labelledby="files-heading">
+        <div class="section-heading">
+          <h2 id="files-heading">Files</h2>
+          <button data-action="refresh" type="button">Refresh</button>
+        </div>
+        <p class="root-label">moonbit-opfs-demo/</p>
+        <ul id="tree" aria-label="Directory tree"></ul>
+        <p id="empty-tree">Checking directory…</p>
+      </section>
+
+      <section class="panel editor" aria-labelledby="editor-heading">
+        <h2 id="editor-heading">File operations</h2>
+        <form id="file-form">
+          <label>Path
+            <input id="path" required placeholder="notes/example.txt" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="actions">
+            <button data-action="create" type="button">Create file</button>
+            <button data-action="mkdir" type="button">Create folder</button>
+            <button data-action="delete" class="danger" type="button">Delete path…</button>
+          </div>
+          <label>Upload a file
+            <input id="upload-file" type="file">
+          </label>
+          <button data-action="upload" type="button">Upload to path</button>
+
+          <hr>
+          <div class="fields">
+            <label>Byte offset
+              <input id="offset" value="0" required inputmode="numeric" pattern="[0-9]+">
+            </label>
+            <label>Bytes to read
+              <input id="length" type="number" value="1024" min="0" max="65536" required>
+            </label>
+            <label>Preview format
+              <select id="format"><option value="text">Text</option><option value="hex">HEX</option></select>
+            </label>
+          </div>
+          <div class="actions">
+            <button class="primary" type="submit">Read range</button>
+            <button data-action="remember" type="button">Save reload check</button>
+          </div>
+          <pre id="preview" aria-label="File preview" tabindex="0">Select a file and read a range.</pre>
+          <p id="verification" role="status">Save a reload check to compare this range after opening the page again.</p>
+          <label>Text to write
+            <textarea id="content" rows="3" spellcheck="false"></textarea>
+          </label>
+          <button data-action="write" type="button">Write at offset</button>
+        </form>
+      </section>
+    </div>
+
+    <p class="feedback" id="status" role="status">Connecting to browser storage…</p>
+
+    <section class="panel" aria-labelledby="benchmark-heading">
+      <h2 id="benchmark-heading">Worker benchmark</h2>
+      <p>Each case transfers 8 MiB. Results show the median of three runs after one warm-up.</p>
+      <div class="benchmark-controls">
+        <label>Page size
+          <select id="page-size">
+            <option value="4096">4 KiB</option>
+            <option value="16384">16 KiB</option>
+            <option value="65536" selected>64 KiB</option>
+          </select>
+        </label>
+        <button data-action="benchmark" class="primary" type="button">Run benchmark</button>
+      </div>
+      <p id="benchmark-status" role="status"></p>
+      <div id="benchmark-results"></div>
+    </section>
+  </main>
+</body>
+</html>

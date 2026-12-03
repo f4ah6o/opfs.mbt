@@ -1,0 +1,21 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+}
+----
+
+///|
+async fn main {
+  let directory = "_build/browser-site/subpath"
+  @fs.mkdir(directory, recursive=true, allow_existing=true)
+  for name in ["index.html", "style.css", "app.js", "worker.js", "demo.js"] {
+    @fs.write_binary(directory + "/" + name, @fs.read_binary("dist/" + name)[:])
+  }
+  for name in ["fixture.html", "fixture-worker.js"] {
+    @fs.write_binary(directory + "/" + name, @fs.read_binary("tests/" + name)[:])
+  }
+  @fs.write_binary(
+    directory + "/browser_tests.js",
+    @fs.read_binary("_build/js/release/build/internal/browser_tests/browser_tests.js")[:],
+  )
+}

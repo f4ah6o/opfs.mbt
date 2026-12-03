@@ -1,0 +1,20 @@
+OPFS Explorer
+Worker sync I/O
+Origin usage
+Origin quota
+Request persistence
+Files
+File operations
+Create file
+Create folder
+Delete path…
+Upload to path
+Byte offset
+Bytes to read
+Preview format
+Read range
+Save reload check
+Write at offset
+Worker benchmark
+Page size
+Run benchmark
